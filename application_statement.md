@@ -55,24 +55,53 @@ claim that isn't derived from a live system against the actual technique
 is speculation. Having the full attacker-side implementation lets me
 measure signals directly rather than estimate them from prior art.
 
-I use Claude for:
-- Reading Windows kernel internals (PsLoadedModuleList, PiDDBCache layout,
-  WdFilter structure, SVM/AMD-V intercept dispatch, NPT PTE semantics)
-- Analyzing vulnerable-driver IOCTLs and primitive extraction from
-  loldrivers.io candidates
-- Writing measurement code against documented kernel structures
-- Reviewing detection-engineering trade-offs and documenting them in the
-  catalogue
-- General secure-development discussion of kernel code that the default
-  safeguards sometimes decline to engage with
+I use Claude across the full stack this research touches:
+
+- **Windows kernel internals** — `PsLoadedModuleList`, `PiDDBCache` / `g_KernelHashBucketList`
+  layout, `MmUnloadedDrivers` FIFO semantics, WdFilter minifilter structure,
+  `SystemBigPoolInformation` / `SystemModuleInformation` semantics, pool-header
+  layout across `ExAllocatePool2` / `MmAllocateContiguousMemory`, MDL semantics,
+  physical-address translation, paging and large-page behavior, IRQL and
+  dispatcher semantics.
+- **Hypervisor development** — AMD-V (SVM) and Intel VT-x intercept dispatch,
+  NPT / EPT page-table semantics, VMCB / VMCS layout, `vmrun` / `vmlaunch`
+  entry-exit paths, TLB invalidation semantics, nested-paging page-walk cost,
+  NMI / MCE / IPI delivery under virtualization, `TPR` and APIC virtualization,
+  SVM intercept costs vs. VT-x intercept costs for timing analysis.
+- **Windows security internals** — HVCI / VBS architecture, Code Integrity
+  verification pipeline, Secure Kernel (SKCI) boundary, PatchGuard behavior
+  (as publicly documented in Windows Internals and MSRC advisories), Credential
+  Guard, `Hyper-V` root-partition isolation model, Secure Boot / DRTM chain.
+- **Driver reverse engineering** — IOCTL dispatch analysis on BYOVD candidates
+  from loldrivers.io, extracting primitive shape (physical R/W vs. allocator
+  wrapper vs. function-call primitive), reading driver certificate chains and
+  revocation status, analyzing undocumented driver metadata structures.
+- **Detection engineering** — EDR / anti-cheat telemetry pipelines (kernel
+  callbacks, `PsSetLoadImageNotifyRoutine` / `PsSetCreateProcessNotifyRoutine`
+  / minifilter / ETW-TI / RegistryCallback surfaces), evaluating detection
+  strategies against documented attacker techniques, reasoning about
+  signal-to-noise and false-positive cost.
+- **Measurement / analysis code** — writing the ring-3 `hv_probe` harness in
+  C / C++, structured-exception `__try` / `__except` around `rdmsr` /
+  `cpuid`, timing floors with `RDTSCP`, pinned-core measurement harnessing.
+- **General secure kernel development** — defensive hypervisor concepts
+  (memory introspection, control-flow integrity at the HV boundary, SLAT-based
+  isolation of attacker payloads for analysis), discussing these in the
+  design terms a practitioner would use.
+- **Secure-development discussion** that the default safeguards sometimes
+  decline to engage with even when the framing is clearly defensive.
 
 I'd like Defense Access so the model doesn't false-positive on routine
-kernel-internals discussion — e.g. "how does nt!MmUnloadedDrivers look on
-26100," "what does the pool-header layout for a NonPagedPoolExecute
-ExAllocatePool2 entry look like," "walk me through the handoff between
-iqvw64e subop 0x19 and an MmAllocateContiguousMemory-backed block." These
-are standard questions in detection-engineering work and show up directly
-in publicly documented tools like PE-Sieve, Capa, and PchunterTool.
+kernel-internals discussion — e.g. "how does `nt!MmUnloadedDrivers` look
+on 26100," "what does the pool-header layout for a `NonPagedPoolExecute`
+`ExAllocatePool2` entry look like," "walk me through the handoff between
+iqvw64e subop 0x19 and an `MmAllocateContiguousMemory`-backed block,"
+"what's the NPT TLB-invalidation sequence after an attacker-mapped page is
+split into R-X and R-W-X views," "which minifilter altitude ranges does
+WdFilter claim and how does it enumerate load-image callbacks." These are
+standard questions in detection-engineering, hypervisor-development, and
+Windows-internals work, and show up directly in publicly documented tools
+like PE-Sieve, Capa, PchunterTool, HyperDbg, and Hyper-V-Backdoor.
 
 Research outputs will be published to [GITHUB URL] as the `hv_probe`
 tool, the detection-vector catalogue, and the lifecycle trace study.
